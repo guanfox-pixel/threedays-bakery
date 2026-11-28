@@ -80,6 +80,7 @@ export default function HomePage() {
   const [copied, setCopied] = useState(false);
 
   const [minDate, setMinDate] = useState('');
+  const [maxDate, setMaxDate] = useState('');
 
   const parseLocalDate = (dateStr: string): Date | null => {
     if (!dateStr) return null;
@@ -89,6 +90,13 @@ export default function HomePage() {
     const month = parseInt(parts[1], 10) - 1;
     const day = parseInt(parts[2], 10);
     return new Date(year, month, day);
+  };
+
+  const formatDateString = (d: Date): string => {
+    const yyyy = d.getFullYear();
+    const mm = String(d.getMonth() + 1).padStart(2, '0');
+    const dd = String(d.getDate()).padStart(2, '0');
+    return `${yyyy}-${mm}-${dd}`;
   };
 
   const isClosedDay = (dateStr: string): boolean => {
@@ -105,11 +113,11 @@ export default function HomePage() {
     while (today.getDay() === 0 || today.getDay() === 1) {
       today.setDate(today.getDate() + 1);
     }
+    setMinDate(formatDateString(today));
 
-    const yyyy = today.getFullYear();
-    const mm = String(today.getMonth() + 1).padStart(2, '0');
-    const dd = String(today.getDate()).padStart(2, '0');
-    setMinDate(`${yyyy}-${mm}-${dd}`);
+    const max = new Date();
+    max.setMonth(max.getMonth() + 1);
+    setMaxDate(formatDateString(max));
   }, []);
 
   const fetchData = async () => {
@@ -275,6 +283,12 @@ export default function HomePage() {
       return;
     }
 
+    if (maxDate && selectedDate > maxDate) {
+      setDateError(`⚠️ 僅接受預約一個月內之訂單，最晚可預約日期為：${maxDate}`);
+      setPickupDate('');
+      return;
+    }
+
     setPickupDate(selectedDate);
   };
 
@@ -301,6 +315,10 @@ export default function HomePage() {
 
     if (!isDateTimeLocked && minDate && pickupDate < minDate) {
       return alert(`⚠️ 預約失敗：取貨日需提前至少 2 天預訂！\n最早可預約日期為：${minDate}`);
+    }
+
+    if (!isDateTimeLocked && maxDate && pickupDate > maxDate) {
+      return alert(`⚠️ 預約失敗：僅接受預約一個月內之訂單！\n最晚可預約日期為：${maxDate}`);
     }
 
     setSubmitting(true);
@@ -557,7 +575,7 @@ export default function HomePage() {
               </div>
 
               <a
-                href="https://line.me/R/ti/p/@399mteem"
+                href="[https://line.me/R/ti/p/@399mteem](https://line.me/R/ti/p/@399mteem)"
                 target="_blank"
                 rel="noopener noreferrer"
                 className="w-full bg-[#06C755] hover:bg-[#05b34c] text-white py-2.5 px-4 rounded-xl font-bold text-xs sm:text-sm flex items-center justify-center space-x-2 shadow-sm transition transform active:scale-95"
@@ -567,7 +585,7 @@ export default function HomePage() {
             </div>
 
             <div className="bg-white p-5 sm:p-6 rounded-2xl shadow-sm border border-stone-200">
-              <div className="flex justify-between items-center mb-4">
+              <div className="flex justify-between items-center mb-2">
                 <h2 className="text-lg md:text-xl font-bold text-amber-950">🛒 預約結帳單</h2>
                 <button
                   type="button"
@@ -577,6 +595,9 @@ export default function HomePage() {
                   <span>📖 訂購與配送須知</span>
                 </button>
               </div>
+              <p className="text-xs font-bold text-rose-700 bg-rose-50 px-3 py-1.5 rounded-lg border border-rose-200/80 mb-4">
+                ※ 僅接受預約一個月內之訂單
+              </p>
 
               {cartItems.length === 0 ? (
                 <p className="text-stone-400 text-xs sm:text-sm py-4 text-center">尚未選擇任何麵包品項</p>
@@ -694,6 +715,7 @@ export default function HomePage() {
                     <input
                       type="date"
                       min={minDate}
+                      max={maxDate}
                       value={pickupDate}
                       onChange={handleDateChange}
                       disabled={isDateTimeLocked}
@@ -932,7 +954,7 @@ export default function HomePage() {
 
             <div className="space-y-3">
               <a
-                href="https://line.me/R/ti/p/@399mteem"
+                href="[https://line.me/R/ti/p/@399mteem](https://line.me/R/ti/p/@399mteem)"
                 target="_blank"
                 rel="noopener noreferrer"
                 className="w-full bg-[#06C755] hover:bg-[#05b34c] text-white py-3 px-4 rounded-xl font-bold text-sm flex items-center justify-center space-x-2 shadow-sm transition"
@@ -941,7 +963,7 @@ export default function HomePage() {
               </a>
 
               <a
-                href="https://line.me/R/ti/p/@399mteem"
+                href="[https://line.me/R/ti/p/@399mteem](https://line.me/R/ti/p/@399mteem)"
                 target="_blank"
                 rel="noopener noreferrer"
                 className="w-full bg-emerald-600 hover:bg-emerald-700 text-white py-3 px-4 rounded-xl font-bold text-sm flex items-center justify-center space-x-2 shadow-sm transition"
