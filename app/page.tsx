@@ -80,6 +80,7 @@ export default function HomePage() {
   const [copied, setCopied] = useState(false);
 
   const [minDate, setMinDate] = useState('');
+  const [maxDate, setMaxDate] = useState('');
 
   const parseLocalDate = (dateStr: string): Date | null => {
     if (!dateStr) return null;
@@ -91,6 +92,13 @@ export default function HomePage() {
     return new Date(year, month, day);
   };
 
+  const formatDateString = (d: Date): string => {
+    const yyyy = d.getFullYear();
+    const mm = String(d.getMonth() + 1).padStart(2, '0');
+    const dd = String(d.getDate()).padStart(2, '0');
+    return `${yyyy}-${mm}-${dd}`;
+  };
+
   const isClosedDay = (dateStr: string): boolean => {
     const d = parseLocalDate(dateStr);
     if (!d) return false;
@@ -99,17 +107,17 @@ export default function HomePage() {
   };
 
   useEffect(() => {
-    const today = new Date();
-    today.setDate(today.getDate() + 2);
+    const min = new Date();
+    min.setDate(min.getDate() + 2);
 
-    while (today.getDay() === 0 || today.getDay() === 1) {
-      today.setDate(today.getDate() + 1);
+    while (min.getDay() === 0 || min.getDay() === 1) {
+      min.setDate(min.getDate() + 1);
     }
+    setMinDate(formatDateString(min));
 
-    const yyyy = today.getFullYear();
-    const mm = String(today.getMonth() + 1).padStart(2, '0');
-    const dd = String(today.getDate()).padStart(2, '0');
-    setMinDate(`${yyyy}-${mm}-${dd}`);
+    const max = new Date();
+    max.setMonth(max.getMonth() + 1);
+    setMaxDate(formatDateString(max));
   }, []);
 
   const fetchData = async () => {
@@ -215,34 +223,11 @@ export default function HomePage() {
   const productSubtotal = cartItems.reduce((sum, item) => sum + item.price * item.quantity, 0);
 
   const calculateDeliveryFee = (): number => {
-    if (pickupType !== '宅配快遞' || cartItems.length === 0) return 0;
+    if (pickupType !== '宅配快遞' || productSubtotal <= 0) return 0;
 
-    let mooncakeBoxCount = 0;
-    let breadAmount = 0;
-
-    cartItems.forEach((item) => {
-      if (item.name.includes('禮盒') || item.category.includes('禮盒')) {
-        mooncakeBoxCount += item.quantity;
-      } else {
-        breadAmount += item.price * item.quantity;
-      }
-    });
-
-    let mooncakeFee = 0;
-    if (mooncakeBoxCount > 0) {
-      if (mooncakeBoxCount >= 6) mooncakeFee = 0;
-      else if (mooncakeBoxCount >= 3) mooncakeFee = 205;
-      else mooncakeFee = 125;
-    }
-
-    let breadFee = 0;
-    if (breadAmount > 0) {
-      if (breadAmount > 1000) breadFee = 290;
-      else if (breadAmount > 500) breadFee = 220;
-      else breadFee = 160;
-    }
-
-    return mooncakeFee + breadFee;
+    if (productSubtotal > 1000) return 290;
+    if (productSubtotal > 500) return 220;
+    return 160;
   };
 
   const deliveryFee = calculateDeliveryFee();
@@ -298,6 +283,12 @@ export default function HomePage() {
       return;
     }
 
+    if (maxDate && selectedDate > maxDate) {
+      setDateError(`⚠️ 僅接受預約一個月內之訂單，最晚可預約日期為：${maxDate}`);
+      setPickupDate('');
+      return;
+    }
+
     setPickupDate(selectedDate);
   };
 
@@ -324,6 +315,10 @@ export default function HomePage() {
 
     if (!isDateTimeLocked && minDate && pickupDate < minDate) {
       return alert(`⚠️ 預約失敗：取貨日需提前至少 2 天預訂！\n最早可預約日期為：${minDate}`);
+    }
+
+    if (!isDateTimeLocked && maxDate && pickupDate > maxDate) {
+      return alert(`⚠️ 預約失敗：僅接受預約一個月內之訂單！\n最晚可預約日期為：${maxDate}`);
     }
 
     setSubmitting(true);
@@ -540,6 +535,9 @@ export default function HomePage() {
 
                 <div className="space-y-1 pt-1">
                   <p className="font-bold text-amber-950">
+                    ▪ 僅接受預約一個月內之訂單。
+                  </p>
+                  <p className="font-bold text-amber-950">
                     ▪ 消費滿 200 元，請於 2 天前完成預訂；付款完成後才算訂單成立。
                   </p>
                 </div>
@@ -560,15 +558,6 @@ export default function HomePage() {
                       <li>• 訂購金額 0～500 元……運費 160 元</li>
                       <li>• 訂購金額 501～1000 元……運費 220 元</li>
                       <li>• 訂購金額 1000～2000 元……運費 290 元</li>
-                    </ul>
-                  </div>
-
-                  <div className="space-y-1 pl-1 pt-1 border-t border-amber-200/60">
-                    <p className="font-bold text-amber-900">🥮 月餅禮盒宅配運費：</p>
-                    <ul className="pl-3 text-stone-600 space-y-0.5 text-[11px]">
-                      <li>• 2 盒以下……運費 125 元</li>
-                      <li>• 3～5 盒……運費 205 元</li>
-                      <li>• 6 盒以上……<span className="font-bold text-emerald-700">免運</span></li>
                     </ul>
                   </div>
                 </div>
@@ -726,6 +715,7 @@ export default function HomePage() {
                     <input
                       type="date"
                       min={minDate}
+                      max={maxDate}
                       value={pickupDate}
                       onChange={handleDateChange}
                       disabled={isDateTimeLocked}
@@ -936,7 +926,9 @@ export default function HomePage() {
             <div className="w-12 h-12 bg-emerald-100 text-emerald-800 rounded-full flex items-center justify-center mx-auto mb-3 text-2xl font-bold">
               🎉
             </div>
-            <h3 className="text-xl font-bold text-amber-950 mb-1">預約單已成功送出！</h3>
+            <h3 className="text-lg sm:text-xl font-bold text-amber-950 mb-2 leading-snug">
+              請至官方帳號留下姓名電話，確認訂單（需轉帳完成後成立訂單）
+            </h3>
             
             <p className="text-xs text-stone-600 mb-3 font-semibold">
               📅 預約日期與時間：<span className="text-amber-900 font-bold">{lastOrderDateTime}</span>
@@ -1128,3 +1120,4 @@ export default function HomePage() {
     </main>
   );
 }
+```[cite: 1]
