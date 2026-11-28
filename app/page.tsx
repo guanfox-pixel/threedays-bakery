@@ -1098,4 +1098,3 @@ export default function HomePage() {
     </main>
   );
 }
-```[cite: 2]
