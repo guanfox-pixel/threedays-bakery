@@ -80,7 +80,6 @@ export default function HomePage() {
   const [copied, setCopied] = useState(false);
 
   const [minDate, setMinDate] = useState('');
-  const [maxDate, setMaxDate] = useState('');
 
   const parseLocalDate = (dateStr: string): Date | null => {
     if (!dateStr) return null;
@@ -92,13 +91,6 @@ export default function HomePage() {
     return new Date(year, month, day);
   };
 
-  const formatDateString = (d: Date): string => {
-    const yyyy = d.getFullYear();
-    const mm = String(d.getMonth() + 1).padStart(2, '0');
-    const dd = String(d.getDate()).padStart(2, '0');
-    return `${yyyy}-${mm}-${dd}`;
-  };
-
   const isClosedDay = (dateStr: string): boolean => {
     const d = parseLocalDate(dateStr);
     if (!d) return false;
@@ -107,17 +99,17 @@ export default function HomePage() {
   };
 
   useEffect(() => {
-    const min = new Date();
-    min.setDate(min.getDate() + 2);
+    const today = new Date();
+    today.setDate(today.getDate() + 2);
 
-    while (min.getDay() === 0 || min.getDay() === 1) {
-      min.setDate(min.getDate() + 1);
+    while (today.getDay() === 0 || today.getDay() === 1) {
+      today.setDate(today.getDate() + 1);
     }
-    setMinDate(formatDateString(min));
 
-    const max = new Date();
-    max.setMonth(max.getMonth() + 1);
-    setMaxDate(formatDateString(max));
+    const yyyy = today.getFullYear();
+    const mm = String(today.getMonth() + 1).padStart(2, '0');
+    const dd = String(today.getDate()).padStart(2, '0');
+    setMinDate(`${yyyy}-${mm}-${dd}`);
   }, []);
 
   const fetchData = async () => {
@@ -283,12 +275,6 @@ export default function HomePage() {
       return;
     }
 
-    if (maxDate && selectedDate > maxDate) {
-      setDateError(`⚠️ 僅接受預約一個月內之訂單，最晚可預約日期為：${maxDate}`);
-      setPickupDate('');
-      return;
-    }
-
     setPickupDate(selectedDate);
   };
 
@@ -315,10 +301,6 @@ export default function HomePage() {
 
     if (!isDateTimeLocked && minDate && pickupDate < minDate) {
       return alert(`⚠️ 預約失敗：取貨日需提前至少 2 天預訂！\n最早可預約日期為：${minDate}`);
-    }
-
-    if (!isDateTimeLocked && maxDate && pickupDate > maxDate) {
-      return alert(`⚠️ 預約失敗：僅接受預約一個月內之訂單！\n最晚可預約日期為：${maxDate}`);
     }
 
     setSubmitting(true);
@@ -535,9 +517,6 @@ export default function HomePage() {
 
                 <div className="space-y-1 pt-1">
                   <p className="font-bold text-amber-950">
-                    ▪ 僅接受預約一個月內之訂單。
-                  </p>
-                  <p className="font-bold text-amber-950">
                     ▪ 消費滿 200 元，請於 2 天前完成預訂；付款完成後才算訂單成立。
                   </p>
                 </div>
@@ -715,7 +694,6 @@ export default function HomePage() {
                     <input
                       type="date"
                       min={minDate}
-                      max={maxDate}
                       value={pickupDate}
                       onChange={handleDateChange}
                       disabled={isDateTimeLocked}
@@ -1120,4 +1098,4 @@ export default function HomePage() {
     </main>
   );
 }
-```[cite: 1]
+```[cite: 2]
