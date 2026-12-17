@@ -74,7 +74,7 @@ export default function AdminPage() {
   const [submitting, setSubmitting] = useState<boolean>(false);
 
   // 編輯商品 Modal State
-  const [editingProduct, setEditingProduct] = useState<Product null |>(null);
+  const [editingProduct, setEditingProduct] = useState<Product | null>(null);
   const [editUploadingImage, setEditUploadingImage] = useState<boolean>(false);
 
   useEffect(() => {
