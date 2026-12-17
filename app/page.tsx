@@ -657,7 +657,7 @@ export default function HomePage() {
               </div>
 
               <a
-                href="[https://line.me/R/ti/p/@399mteem](https://line.me/R/ti/p/@399mteem)"
+                href="https://line.me/R/ti/p/@399mteem"
                 target="_blank"
                 rel="noopener noreferrer"
                 className="w-full bg-[#06C755] hover:bg-[#05b34c] text-white py-2.5 px-4 rounded-xl font-bold text-xs sm:text-sm flex items-center justify-center space-x-2 shadow-sm transition transform active:scale-95"
@@ -909,7 +909,7 @@ export default function HomePage() {
             <div className="space-y-2 pt-2">
               {paymentBanner.type !== 'success' && (
                 <a
-                  href="[https://line.me/R/ti/p/@399mteem](https://line.me/R/ti/p/@399mteem)"
+                  href="https://line.me/R/ti/p/@399mteem"
                   target="_blank"
                   rel="noopener noreferrer"
                   className="w-full bg-[#06C755] hover:bg-[#05b34c] text-white py-2.5 px-4 rounded-xl font-bold text-xs sm:text-sm flex items-center justify-center shadow-sm transition"
@@ -1093,7 +1093,7 @@ export default function HomePage() {
               </button>
 
               <a
-                href="[https://line.me/R/ti/p/@399mteem](https://line.me/R/ti/p/@399mteem)"
+                href="https://line.me/R/ti/p/@399mteem"
                 target="_blank"
                 rel="noopener noreferrer"
                 className="w-full bg-[#06C755] hover:bg-[#05b34c] text-white py-3 px-4 rounded-xl font-bold text-sm flex items-center justify-center space-x-2 shadow-sm transition"
