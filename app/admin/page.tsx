@@ -26,6 +26,8 @@ interface Order {
   note: string;
   status: string;
   is_deleted?: boolean;
+  payment_method?: string;
+  transaction_id?: string;
 }
 
 interface CategorySetting {
@@ -72,7 +74,7 @@ export default function AdminPage() {
   const [submitting, setSubmitting] = useState<boolean>(false);
 
   // 編輯商品 Modal State
-  const [editingProduct, setEditingProduct] = useState<Product | null>(null);
+  const [editingProduct, setEditingProduct] = useState<Product null |>(null);
   const [editUploadingImage, setEditUploadingImage] = useState<boolean>(false);
 
   useEffect(() => {
@@ -133,7 +135,6 @@ export default function AdminPage() {
     e.preventDefault();
     if (!locName.trim()) return alert('請填寫門市/取貨點名稱！');
 
-    // 🌟 自動將自由選擇的開始與結束時間拼成區間 (例如：14:00-18:00)
     const timeRangeStr = `${locStartTime}-${locEndTime}`;
     const formattedDateTime = locDate ? `${locDate.trim()} ${timeRangeStr}` : timeRangeStr;
 
@@ -788,6 +789,7 @@ export default function AdminPage() {
                 {activeOrders.map((order) => {
                   const isConfirmed = order.status === 'completed' || order.status === '已確認訂單' || order.status === '已出貨';
                   const isDelivery = order.pickup_type === '宅配快遞';
+                  const isLinePay = order.payment_method === 'linepay';
 
                   return (
                     <div
@@ -795,7 +797,7 @@ export default function AdminPage() {
                       className="p-5 rounded-xl border border-stone-200 bg-stone-50 flex flex-col md:flex-row justify-between gap-4"
                     >
                       <div className="space-y-2">
-                        <div className="flex items-center space-x-3 flex-wrap gap-y-1">
+                        <div className="flex items-center space-x-2 flex-wrap gap-y-1">
                           <span className="font-bold text-lg text-amber-950">
                             #{order.id} {order.customer_name}
                           </span>
@@ -810,7 +812,19 @@ export default function AdminPage() {
                           >
                             {isDelivery ? '🚚 宅配快遞' : `🏪 ${order.pickup_type}`}
                           </span>
+
+                          {isLinePay && (
+                            <span className="text-xs px-2.5 py-0.5 rounded-full font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">
+                              💳 LINE Pay 已付款
+                            </span>
+                          )}
                         </div>
+
+                        {isLinePay && order.transaction_id && (
+                          <p className="text-xs text-emerald-800 bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded-lg inline-block font-mono">
+                            交易序號：{order.transaction_id}
+                          </p>
+                        )}
 
                         <div className="bg-amber-100/90 border border-amber-300 p-2.5 rounded-lg inline-block">
                           <p className="text-xs font-bold text-amber-950">
@@ -927,7 +941,6 @@ export default function AdminPage() {
                   </div>
                 </div>
 
-                {/* 🌟 自由設定取貨時間區間 (開始時間與結束時間) */}
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4 bg-amber-50/50 p-4 rounded-xl border border-amber-200">
                   <div>
                     <label className="block text-sm font-medium text-amber-950 mb-1">
@@ -1060,11 +1073,16 @@ export default function AdminPage() {
                     className="p-5 rounded-xl border border-rose-100 bg-rose-50/50 flex flex-col md:flex-row justify-between gap-4"
                   >
                     <div className="space-y-1">
-                      <div className="flex items-center space-x-3">
+                      <div className="flex items-center space-x-2 flex-wrap">
                         <span className="font-bold text-stone-800">
                           {order.customer_name}
                         </span>
                         <span className="text-stone-600 text-sm">📞 {order.customer_phone}</span>
+                        {order.payment_method === 'linepay' && (
+                          <span className="text-[10px] px-2 py-0.5 rounded-full font-bold bg-emerald-100 text-emerald-800">
+                            💳 LINE Pay 已付款
+                          </span>
+                        )}
                       </div>
                       <p className="text-xs text-amber-900 font-bold bg-amber-100/80 p-1.5 rounded inline-block">
                         ⏰ 預約日期與時間：{order.pickup_date}

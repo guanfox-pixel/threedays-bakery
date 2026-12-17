@@ -29,6 +29,8 @@ interface LookedUpOrder {
   items: any[];
   note: string;
   status: string;
+  payment_method?: string;
+  transaction_id?: string;
 }
 
 interface CategorySetting {
@@ -75,9 +77,18 @@ export default function HomePage() {
   const [showNoticeModal, setShowNoticeModal] = useState(false);
 
   const [showSuccessModal, setShowSuccessModal] = useState(false);
+  const [lastOrderId, setLastOrderId] = useState<number | null>(null);
+  const [lastOrderItems, setLastOrderItems] = useState<CartItem[]>([]);
   const [lastOrderAmount, setLastOrderAmount] = useState<number>(0);
   const [lastOrderDateTime, setLastOrderDateTime] = useState<string>('');
+  const [linePayLoading, setLinePayLoading] = useState(false);
   const [copied, setCopied] = useState(false);
+
+  const [paymentBanner, setPaymentBanner] = useState<{
+    type: 'success' | 'cancelled' | 'failed';
+    message: string;
+    orderId?: string;
+  } | null>(null);
 
   const [minDate, setMinDate] = useState('');
   const [maxDate, setMaxDate] = useState('');
@@ -118,6 +129,37 @@ export default function HomePage() {
     const max = new Date();
     max.setMonth(max.getMonth() + 1);
     setMaxDate(formatDateString(max));
+  }, []);
+
+  // 偵測 LINE Pay 刷卡導回網址參數
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    const payment = params.get('payment');
+    const orderId = params.get('orderId') || undefined;
+    const code = params.get('code');
+
+    if (payment === 'success') {
+      setPaymentBanner({
+        type: 'success',
+        orderId,
+        message: `🎉 LINE Pay 付款成功！訂單${orderId ? ` #${orderId}` : ''} 已確認成立，我們將依預約時間為您準備。`,
+      });
+    } else if (payment === 'cancelled') {
+      setPaymentBanner({
+        type: 'cancelled',
+        message: '您已取消 LINE Pay 付款。訂單已為您保留，您也可以點擊右上角「查詢預約訂單」確認狀態，或聯繫官方客服協助。',
+      });
+    } else if (payment === 'failed' || payment === 'error') {
+      setPaymentBanner({
+        type: 'failed',
+        message: `⚠️ LINE Pay 付款未完成${code ? ` (錯誤代碼：${code})` : ''}，請稍後再試或聯繫 LINE 官方客服協助。`,
+      });
+    }
+
+    if (payment) {
+      window.history.replaceState({}, '', window.location.pathname);
+    }
   }, []);
 
   const fetchData = async () => {
@@ -332,24 +374,30 @@ export default function HomePage() {
       ? `【門市地址】：${selectedLocationAddress}${note.trim() ? `\n【備註】：${note.trim()}` : ''}`
       : note.trim();
 
+    const snapshotItems = [...cartItems];
+
     try {
-      const { error } = await supabase.from('orders').insert([
-        {
-          customer_name: customerName.trim(),
-          customer_phone: customerPhone.trim(),
-          pickup_type: pickupType,
-          pickup_date: fullPickupDateTime,
-          total_amount: totalPrice,
-          items: cartItems.map((item) => ({
-            id: item.id,
-            name: item.name,
-            price: item.price,
-            quantity: item.quantity,
-          })),
-          note: finalNote,
-          status: 'pending',
-        },
-      ]);
+      const { data: insertedOrder, error } = await supabase
+        .from('orders')
+        .insert([
+          {
+            customer_name: customerName.trim(),
+            customer_phone: customerPhone.trim(),
+            pickup_type: pickupType,
+            pickup_date: fullPickupDateTime,
+            total_amount: totalPrice,
+            items: cartItems.map((item) => ({
+              id: item.id,
+              name: item.name,
+              price: item.price,
+              quantity: item.quantity,
+            })),
+            note: finalNote,
+            status: 'pending',
+          },
+        ])
+        .select('id')
+        .single();
 
       if (error) {
         alert(`❌ 預約失敗：${error.message}`);
@@ -370,6 +418,8 @@ export default function HomePage() {
           }),
         }).catch((err) => console.error('推播失敗:', err));
 
+        setLastOrderId(insertedOrder?.id ?? null);
+        setLastOrderItems(snapshotItems);
         setLastOrderAmount(totalPrice);
         setLastOrderDateTime(fullPickupDateTime);
         setShowSuccessModal(true);
@@ -390,6 +440,38 @@ export default function HomePage() {
       alert(`系統例外錯誤: ${err.message}`);
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  const handleStartLinePay = async () => {
+    if (!lastOrderId) {
+      alert('找不到訂單編號，請聯繫 LINE 官方客服協助！');
+      return;
+    }
+
+    setLinePayLoading(true);
+    try {
+      const res = await fetch('/api/linepay/request', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          orderId: lastOrderId,
+          amount: lastOrderAmount,
+          items: lastOrderItems,
+        }),
+      });
+
+      const data = await res.json();
+      if (!res.ok || !data.paymentUrl) {
+        alert(`❌ 無法建立 LINE Pay 付款連結：${data.error || '請稍後再試或改用官方客服轉帳'}`);
+        return;
+      }
+
+      window.location.href = data.paymentUrl;
+    } catch (err: any) {
+      alert(`連線例外錯誤：${err.message}`);
+    } finally {
+      setLinePayLoading(false);
     }
   };
 
@@ -561,7 +643,7 @@ export default function HomePage() {
 
                 <div className="space-y-0.5 bg-amber-100/60 p-2 rounded-lg border border-amber-200/80">
                   <p className="font-bold text-amber-900">
-                    ▪ 訂單送出後，點擊客服，核對訂單並取得匯款帳號；付款完成後才算完成訂單。
+                    ▪ 訂單送出後，可直接使用 LINE Pay 線上付款，或點擊客服核對訂單並取得匯款帳號；付款完成後才算完成訂單。
                   </p>
                 </div>
 
@@ -801,6 +883,52 @@ export default function HomePage() {
         <p className="text-[11px] text-stone-400">© {new Date().getFullYear()} THREEDAYS BAKERY. All Rights Reserved.</p>
       </footer>
 
+      {/* LINE Pay 付款結果提示彈窗 Modal */}
+      {paymentBanner && (
+        <div className="fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4 backdrop-blur-xs animate-fadeIn">
+          <div className="bg-white p-6 rounded-2xl max-w-md w-full shadow-2xl border border-stone-200 text-center space-y-4">
+            <div
+              className={`w-14 h-14 rounded-full flex items-center justify-center mx-auto text-3xl ${
+                paymentBanner.type === 'success'
+                  ? 'bg-emerald-100 text-emerald-700'
+                  : paymentBanner.type === 'cancelled'
+                  ? 'bg-amber-100 text-amber-700'
+                  : 'bg-rose-100 text-rose-700'
+              }`}
+            >
+              {paymentBanner.type === 'success' ? '✅' : paymentBanner.type === 'cancelled' ? '⚠️' : '❌'}
+            </div>
+            <h3 className="text-lg font-bold text-amber-950">
+              {paymentBanner.type === 'success'
+                ? 'LINE Pay 付款成功！'
+                : paymentBanner.type === 'cancelled'
+                ? '已取消 LINE Pay 付款'
+                : '付款未完成'}
+            </h3>
+            <p className="text-xs sm:text-sm text-stone-600 leading-relaxed">{paymentBanner.message}</p>
+            <div className="space-y-2 pt-2">
+              {paymentBanner.type !== 'success' && (
+                <a
+                  href="[https://line.me/R/ti/p/@399mteem](https://line.me/R/ti/p/@399mteem)"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="w-full bg-[#06C755] hover:bg-[#05b34c] text-white py-2.5 px-4 rounded-xl font-bold text-xs sm:text-sm flex items-center justify-center shadow-sm transition"
+                >
+                  <span>💬 聯繫 LINE 官方客服協助</span>
+                </a>
+              )}
+              <button
+                type="button"
+                onClick={() => setPaymentBanner(null)}
+                className="w-full bg-amber-800 hover:bg-amber-900 text-white py-2.5 rounded-xl font-bold text-xs sm:text-sm transition"
+              >
+                我知道了
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* 訂購與配送須知彈窗 Modal */}
       {showNoticeModal && (
         <div className="fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4 backdrop-blur-xs animate-fadeIn">
@@ -818,7 +946,6 @@ export default function HomePage() {
             </div>
 
             <div className="space-y-6 text-xs sm:text-sm text-stone-700 leading-relaxed">
-              {/* 區塊 1 */}
               <section className="space-y-2">
                 <h4 className="font-bold text-amber-950 text-sm border-l-4 border-amber-800 pl-2">
                   【訂購與配送須知】
@@ -834,7 +961,6 @@ export default function HomePage() {
                 </div>
               </section>
 
-              {/* 區塊 2 */}
               <section className="space-y-2">
                 <h4 className="font-bold text-amber-950 text-sm border-l-4 border-rose-800 pl-2">
                   【退換貨政策】
@@ -855,7 +981,6 @@ export default function HomePage() {
                 </div>
               </section>
 
-              {/* 區塊 3 */}
               <section className="space-y-2">
                 <h4 className="font-bold text-amber-950 text-sm border-l-4 border-amber-800 pl-2">
                   【美味食用與保存建議】
@@ -931,6 +1056,7 @@ export default function HomePage() {
             </h3>
             
             <p className="text-xs text-stone-600 mb-3 font-semibold">
+              {lastOrderId ? `訂單編號：#${lastOrderId} ｜ ` : ''}
               📅 預約日期與時間：<span className="text-amber-900 font-bold">{lastOrderDateTime}</span>
             </p>
 
@@ -949,10 +1075,23 @@ export default function HomePage() {
             </div>
 
             <p className="text-xs text-stone-500 mb-4 leading-relaxed">
-              因靜態商店 QR Code 需手動輸入金額，建議點擊「複製金額」後再前往 LINE Pay 輸入金額完成付款！
+              可直接點擊下方「LINE Pay 線上付款」自動帶入金額完成刷卡；若選擇轉帳，請聯繫 LINE 官方客服確認訂單！
             </p>
 
             <div className="space-y-3">
+              <button
+                type="button"
+                onClick={handleStartLinePay}
+                disabled={linePayLoading || !lastOrderId}
+                className="w-full bg-emerald-600 hover:bg-emerald-700 disabled:bg-stone-300 text-white py-3 px-4 rounded-xl font-bold text-sm flex items-center justify-center space-x-2 shadow-sm transition"
+              >
+                <span>
+                  {linePayLoading
+                    ? '連線 LINE Pay 中...'
+                    : `💳 立即前往 LINE Pay 線上付款 ($${lastOrderAmount} 元)`}
+                </span>
+              </button>
+
               <a
                 href="[https://line.me/R/ti/p/@399mteem](https://line.me/R/ti/p/@399mteem)"
                 target="_blank"
@@ -960,15 +1099,6 @@ export default function HomePage() {
                 className="w-full bg-[#06C755] hover:bg-[#05b34c] text-white py-3 px-4 rounded-xl font-bold text-sm flex items-center justify-center space-x-2 shadow-sm transition"
               >
                 <span>💬 聯繫 LINE 官方客服對話</span>
-              </a>
-
-              <a
-                href="[https://line.me/R/ti/p/@399mteem](https://line.me/R/ti/p/@399mteem)"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="w-full bg-emerald-600 hover:bg-emerald-700 text-white py-3 px-4 rounded-xl font-bold text-sm flex items-center justify-center space-x-2 shadow-sm transition"
-              >
-                <span>💳 開啟 LINE Pay 付款 (${lastOrderAmount} 元)</span>
               </a>
 
               <button
@@ -1027,6 +1157,7 @@ export default function HomePage() {
                   lookupResults.map((order) => {
                     const isShipped = order.status === 'completed' || order.status === '已確認訂單' || order.status === '已出貨';
                     const isDelivery = order.pickup_type === '宅配快遞';
+                    const isLinePay = order.payment_method === 'linepay';
 
                     return (
                       <div
@@ -1038,7 +1169,7 @@ export default function HomePage() {
                             <span className="font-bold text-amber-950 text-sm">
                               #{order.id} {order.customer_name}
                             </span>
-                            <div className="flex items-center space-x-2 mt-1">
+                            <div className="flex items-center flex-wrap gap-1.5 mt-1">
                               <span
                                 className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
                                   isDelivery
@@ -1048,6 +1179,11 @@ export default function HomePage() {
                               >
                                 {isDelivery ? '🚚 宅配快遞' : '🏪 到店自取'}
                               </span>
+                              {isLinePay && (
+                                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">
+                                  💳 LINE Pay 已付款
+                                </span>
+                              )}
                             </div>
                           </div>
 
