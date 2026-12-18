@@ -8,7 +8,9 @@ export async function GET(request: Request) {
   const dbOrderId = searchParams.get('dbOrderId');
   const amount = searchParams.get('amount');
 
-  const siteUrl = (process.env.NEXT_PUBLIC_SITE_URL || 'https://www.threedays.com.tw').replace(/\/$/, '');
+  const reqUrl = new URL(request.url);
+  const rawSiteUrl = (process.env.NEXT_PUBLIC_SITE_URL || '').trim().replace(/\/$/, '');
+  const siteUrl = /^https?:\/\/[^[\]\s()]+$/.test(rawSiteUrl) ? rawSiteUrl : reqUrl.origin;
 
   if (!transactionId || !dbOrderId || !amount) {
     return NextResponse.redirect(`${siteUrl}/?payment=error`);
