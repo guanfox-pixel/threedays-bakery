@@ -20,6 +20,44 @@ async function getStatelessToken(channelId: string, channelSecret: string) {
   return data.access_token as string;
 }
 
+function formatOrderMessage(body: any): string {
+  // 若其他地方（例如 LINE Pay 付款通知）直接傳純文字，就原樣使用
+  if (typeof body === 'string') return body;
+  if (body?.message) return String(body.message);
+  if (body?.text) return String(body.text);
+
+  // 若為前台送來的訂單物件，排版成易讀的中文通知
+  if (body?.customerName || Array.isArray(body?.items)) {
+    const itemsText = (body.items || [])
+      .map((item: any) => {
+        const qty = Number(item.quantity ?? 0);
+        const price = Number(item.price ?? 0);
+        return `• ${item.name} × ${qty}（$${price * qty}）`;
+      })
+      .join('\n');
+
+    const lines = [
+      '【三日酵新訂單通知】',
+      `訂購人：${body.customerName || '未填寫'}`,
+      `電話：${body.customerPhone || '未填寫'}`,
+      `方式：${body.pickupType || '未填寫'}`,
+      `時間：${body.pickupDate || '未填寫'}`,
+      '',
+      '訂購品項：',
+      itemsText || '（無品項）',
+      '',
+      `商品小計：$${body.productSubtotal ?? 0}`,
+      `運費：$${body.deliveryFee ?? 0}`,
+      `總金額：$${body.totalAmount ?? 0}`,
+      `備註：${body.note?.trim() ? body.note.trim() : '無'}`,
+    ];
+
+    return lines.join('\n');
+  }
+
+  return JSON.stringify(body, null, 2);
+}
+
 export async function POST(request: Request) {
   try {
     const channelId = process.env.LINE_CHANNEL_ID?.trim();
@@ -35,11 +73,7 @@ export async function POST(request: Request) {
     }
 
     const body = await request.json();
-    const messageText =
-      body.message ||
-      body.text ||
-      (typeof body === 'string' ? body : JSON.stringify(body, null, 2));
-
+    const messageText = formatOrderMessage(body);
     const accessToken = await getStatelessToken(channelId, channelSecret);
 
     const pushRes = await fetch('https://api.line.me/v2/bot/message/push', {
@@ -53,7 +87,7 @@ export async function POST(request: Request) {
         messages: [
           {
             type: 'text',
-            text: String(messageText).slice(0, 5000),
+            text: messageText.slice(0, 5000),
           },
         ],
       }),
