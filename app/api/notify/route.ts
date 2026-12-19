@@ -1,93 +1,79 @@
 import { NextResponse } from 'next/server';
 
+async function getStatelessToken(channelId: string, channelSecret: string) {
+  const res = await fetch('https://api.line.me/oauth2/v3/token', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({
+      grant_type: 'client_credentials',
+      client_id: channelId,
+      client_secret: channelSecret,
+    }),
+  });
+
+  if (!res.ok) {
+    const errText = await res.text();
+    throw new Error(`取得 LINE Token 失敗 (${res.status}): ${errText}`);
+  }
+
+  const data = await res.json();
+  return data.access_token as string;
+}
+
 export async function POST(request: Request) {
   try {
-    const body = await request.json();
-    const {
-      customerName,
-      customerPhone,
-      pickupType,
-      pickupDate,
-      items,
-      productSubtotal,
-      deliveryFee,
-      totalAmount,
-      note,
-    } = body;
+    const channelId = process.env.LINE_CHANNEL_ID?.trim();
+    const channelSecret = process.env.LINE_CHANNEL_SECRET?.trim();
+    const userId = process.env.LINE_USER_ID?.trim();
 
-    const channelAccessToken = process.env.LINE_CHANNEL_ACCESS_TOKEN?.trim();
-    const lineUserId = process.env.LINE_USER_ID?.trim();
-
-    if (!channelAccessToken || !lineUserId) {
-      console.error('LINE_CHANNEL_ACCESS_TOKEN 或 LINE_USER_ID 未設定！');
+    if (!channelId || !channelSecret || !userId) {
+      console.error('LINE_CHANNEL_ID、LINE_CHANNEL_SECRET 或 LINE_USER_ID 未設定！');
       return NextResponse.json(
-        { error: 'LINE environment variable missing' },
+        { error: 'LINE 環境變數未完整設定' },
         { status: 500 }
       );
     }
 
-    const itemListText = (items || [])
-      .map(
-        (item: any) =>
-          `▫️ ${item.name} x ${item.quantity} ($${item.price * item.quantity}元)`
-      )
-      .join('\n');
+    const body = await request.json();
+    const messageText =
+      body.message ||
+      body.text ||
+      (typeof body === 'string' ? body : JSON.stringify(body, null, 2));
 
-    const feeDetailText =
-      pickupType === '宅配快遞'
-        ? `💵 商品小計：$${productSubtotal} 元\n🚚 宅配運費：$${deliveryFee} 元\n💰 應付總金額：$${totalAmount} 元`
-        : `💰 訂單總金額：$${totalAmount} 元`;
+    const accessToken = await getStatelessToken(channelId, channelSecret);
 
-    const messageText = [
-      '🍞 【三日酵 THREEDAYS】收到新訂單通知！',
-      '━━━━━━━━━━━━━━━━━━',
-      `👤 訂購人姓名：${customerName}`,
-      `📞 聯絡電話：${customerPhone}`,
-      `📍 取貨/配送方式：${pickupType}`,
-      `⏰ 預約時間：${pickupDate}`,
-      '📝 備註 / 宅配地址：',
-      note || '無',
-      '',
-      '📦 訂購商品明細：',
-      itemListText || '（無明細）',
-      '━━━━━━━━━━━━━━━━━━',
-      feeDetailText,
-      '━━━━━━━━━━━━━━━━━━',
-      '⚡️ 請及時進入系統後台核對訂單與帳款！',
-    ].join('\n');
-
-    const lineRes = await fetch('https://api.line.me/v2/bot/message/push', {
+    const pushRes = await fetch('https://api.line.me/v2/bot/message/push', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        Authorization: `Bearer ${channelAccessToken}`,
+        Authorization: `Bearer ${accessToken}`,
       },
       body: JSON.stringify({
-        to: lineUserId,
+        to: userId,
         messages: [
           {
             type: 'text',
-            text: messageText,
+            text: String(messageText).slice(0, 5000),
           },
         ],
       }),
     });
 
-    if (!lineRes.ok) {
-      const errorData = await lineRes.json().catch(() => ({}));
-      console.error('LINE Messaging API 回傳錯誤:', lineRes.status, errorData);
+    if (!pushRes.ok) {
+      const errText = await pushRes.text();
+      console.error(`LINE 推播失敗 (${pushRes.status}):`, errText);
       return NextResponse.json(
-        { error: 'LINE push failed', details: errorData },
-        { status: 500 }
+        { error: 'LINE 推播失敗', detail: errText },
+        { status: pushRes.status }
       );
     }
 
-    return NextResponse.json({
-      success: true,
-      message: 'LINE notification sent successfully!',
-    });
-  } catch (error: any) {
-    console.error('API 執行例外錯誤:', error);
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    return NextResponse.json({ ok: true });
+  } catch (err: any) {
+    console.error('通知 API 錯誤:', err);
+    return NextResponse.json(
+      { error: err?.message || '未知錯誤' },
+      { status: 500 }
+    );
   }
 }
